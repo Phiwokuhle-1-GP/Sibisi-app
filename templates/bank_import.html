@@ -1,0 +1,185 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h1 class="page-title">Bank Statement Import & Analysis</h1><a href="{{ url_for('categories') }}" class="btn btn-outline-primary btn-sm">Manage Categories</a>
+    <p class="text-muted mb-0">Upload PDF, CSV or Excel statements. The portal detects the bank, finds the transaction header, converts PDF/CSV to Excel, categorises spending and builds reports.</p>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3"><div class="kpi-card"><span>Detected Bank</span><strong>{{ summary.detected_bank }}</strong></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi-card"><span>Transactions</span><strong>{{ summary.count }}</strong></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi-card"><span>Money In</span><strong>R {{ '%.2f'|format(summary.total_in) }}</strong></div></div>
+  <div class="col-6 col-lg-3"><div class="kpi-card"><span>Money Out</span><strong>R {{ '%.2f'|format(summary.total_out) }}</strong></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="card app-card">
+      <div class="card-body">
+        <h5 class="card-title">Upload Statement</h5>
+        <form method="post" enctype="multipart/form-data" class="vstack gap-3">
+          <div>
+            <label class="form-label">Bank statement file</label>
+            <input class="form-control" type="file" name="statement" accept=".pdf,.csv,.xls,.xlsx" required>
+            <div class="form-text">Supports FNB, Standard Bank, Nedbank, Capitec and ABSA formats where transaction text is readable.</div>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="save_to_expenses" value="yes" id="saveExpenses" checked>
+            <label class="form-check-label" for="saveExpenses">Save money-out transactions into Expenses</label>
+          </div>
+          <button class="btn btn-primary btn-lg w-100">Upload, Convert & Analyse</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card app-card mt-3">
+      <div class="card-body">
+        <h5 class="card-title">Converted Excel Files</h5>
+        {% if converted_files %}
+          <div class="list-group list-group-flush">
+            {% for file in converted_files %}
+              <a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center px-0" href="{{ url_for('uploaded_file', filename=file.path) }}">
+                <span>📊 {{ file.name }}</span>
+                <small class="text-muted">{{ file.modified }}</small>
+              </a>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-muted mb-0">No converted Excel files yet.</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card app-card mt-3">
+      <div class="card-body">
+        <h5 class="card-title">Savings Opportunities</h5>
+        {% if savings_ideas %}
+          <ul class="list-group list-group-flush">
+            {% for idea in savings_ideas %}
+              <li class="list-group-item px-0">
+                <strong>{{ idea.category }}</strong><br>
+                <small>Potential saving: R {{ '%.2f'|format(idea.suggested_cut) }} — {{ idea.note }}</small>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="text-muted mb-0">Upload a statement to generate savings ideas.</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card app-card h-100"><div class="card-body">
+          <h5 class="card-title">Monthly Cashflow Trend</h5>
+          {% if monthly %}<canvas id="cashflowChart" height="180"></canvas>{% else %}<p class="text-muted">No monthly data yet.</p>{% endif %}
+        </div></div>
+      </div>
+      <div class="col-lg-6">
+        <div class="card app-card h-100"><div class="card-body">
+          <h5 class="card-title">Spending by Category</h5>
+          {% if by_cat %}<canvas id="bankCategoryChart" height="180"></canvas>{% else %}<p class="text-muted">No category data yet.</p>{% endif %}
+        </div></div>
+      </div>
+    </div>
+
+    <div class="card app-card mt-3">
+      <div class="card-body">
+        <h5 class="card-title">Top Merchants / Descriptions</h5>
+        <div class="table-responsive mobile-card-table">
+          <table class="table align-middle">
+            <thead><tr><th>Description</th><th>Category</th><th class="text-end">Count</th><th class="text-end">Total</th></tr></thead>
+            <tbody>
+              {% for m in top_merchants %}
+              <tr><td data-label="Description">{{ m.description }}</td><td data-label="Category">{{ m.category }}</td><td data-label="Count" class="text-end">{{ m.count }}</td><td data-label="Total" class="text-end">R {{ '%.2f'|format(m.total) }}</td></tr>
+              {% else %}<tr><td colspan="4" class="text-muted">No merchant data yet.</td></tr>{% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card app-card mt-4">
+  <div class="card-body">
+    <h5 class="card-title">Budget Variance Report</h5>
+    <p class="text-muted small">Compares your saved monthly budgets against expenses created manually or from bank imports.</p>
+    <div class="table-responsive mobile-card-table">
+      <table class="table align-middle">
+        <thead><tr><th>Category</th><th class="text-end">Planned</th><th class="text-end">Actual</th><th class="text-end">Variance</th></tr></thead>
+        <tbody>
+          {% for b in budget_variance %}
+          <tr>
+            <td data-label="Category">{{ b.category }}</td>
+            <td data-label="Planned" class="text-end">R {{ '%.2f'|format(b.planned or 0) }}</td>
+            <td data-label="Actual" class="text-end">R {{ '%.2f'|format(b.actual or 0) }}</td>
+            <td data-label="Variance" class="text-end">R {{ '%.2f'|format(b.variance or 0) }}</td>
+          </tr>
+          {% else %}<tr><td colspan="4" class="text-muted">Add monthly budget items to see variance.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card app-card mt-4">
+  <div class="card-body">
+    <h5 class="card-title">Recent Imported Transactions</h5>
+    <div class="table-responsive mobile-card-table">
+      <table class="table align-middle">
+        <thead><tr><th>Date</th><th>Bank</th><th>Description</th><th>Category</th><th class="text-end">In</th><th class="text-end">Out</th><th class="text-end">Balance</th></tr></thead>
+        <tbody>
+        {% for tx in transactions %}
+          <tr>
+            <td data-label="Date">{{ tx.tx_date }}</td>
+            <td data-label="Bank">{{ tx.bank_name or 'Unknown' }}</td>
+            <td data-label="Description">{{ tx.description }}</td>
+            <td data-label="Category"><form method="post" action="{{ url_for('update_bank_transaction_category', tx_id=tx.id) }}" class="d-flex gap-1">
+              <select name="category" class="form-select form-select-sm" onchange="this.form.submit()">
+                {% for c in categories %}<option {% if c.name==tx.category %}selected{% endif %}>{{c.name}}</option>{% endfor %}
+              </select>
+            </form></td>
+            <td data-label="In" class="text-end">R {{ '%.2f'|format(tx.money_in) }}</td>
+            <td data-label="Out" class="text-end">R {{ '%.2f'|format(tx.money_out) }}</td>
+            <td data-label="Balance" class="text-end">{% if tx.balance is not none %}R {{ '%.2f'|format(tx.balance) }}{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="text-muted">No transactions imported yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if by_cat %}
+<script>
+new Chart(document.getElementById('bankCategoryChart'), {
+  type: 'bar',
+  data: { labels: {{ by_cat|map(attribute='category')|list|tojson }}, datasets: [{ label: 'Money Out', data: {{ by_cat|map(attribute='total')|list|tojson }} }] },
+  options: { responsive: true, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } }
+});
+</script>
+{% endif %}
+{% if monthly %}
+<script>
+new Chart(document.getElementById('cashflowChart'), {
+  type: 'line',
+  data: {
+    labels: {{ monthly|map(attribute='month')|list|tojson }},
+    datasets: [
+      { label: 'Money In', data: {{ monthly|map(attribute='money_in')|list|tojson }} },
+      { label: 'Money Out', data: {{ monthly|map(attribute='money_out')|list|tojson }} },
+      { label: 'Net', data: {{ monthly|map(attribute='net')|list|tojson }} }
+    ]
+  },
+  options: { responsive: true, scales: { y: { beginAtZero: true } } }
+});
+</script>
+{% endif %}
+{% endblock %}

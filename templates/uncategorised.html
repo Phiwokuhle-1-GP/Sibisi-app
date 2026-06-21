@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="page-title">Quick Categorisation</h1>
+    <p class="small-muted mb-0">Update uncategorised transactions so the live dashboard becomes more accurate.</p>
+  </div>
+  <a href="{{ url_for('dashboard') }}" class="btn btn-outline-secondary">Back to dashboard</a>
+</div>
+
+<div class="panel">
+  <div class="table-responsive">
+    <table class="table mobile-card-table align-middle">
+      <tr><th>Date</th><th>Description</th><th>Amount</th><th>New category</th><th></th></tr>
+      {% for t in transactions %}
+      <tr>
+        <td data-label="Date">{{ t.expense_date }}</td>
+        <td data-label="Description">{{ t.description }}</td>
+        <td data-label="Amount">R{{ '%.2f'|format(t.amount) }}</td>
+        <td data-label="New category">
+          <form method="post" class="d-flex gap-2">
+            <input type="hidden" name="expense_id" value="{{ t.id }}">
+            <select name="category" class="form-select" required>
+              {% for c in categories %}<option value="{{ c.name }}">{{ c.name }}</option>{% endfor %}
+            </select>
+        </td>
+        <td><button class="btn btn-sm btn-primary">Save</button></form></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">No uncategorised transactions found.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}

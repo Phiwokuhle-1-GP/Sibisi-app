@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <div>
+    <h1 class="page-title mb-1">Daily Cost Tracker</h1>
+    <p class="text-muted mb-0">Choose or add categories here. Saved expense categories feed the live dashboard and reports.</p>
+  </div>
+  <div class="text-end">
+    <h4 class="mb-1">Total: R{{'%.2f'|format(total)}}</h4>
+    <a class="btn btn-sm btn-outline-primary" href="{{ url_for('dashboard', month=month) }}">View live dashboard</a>
+  </div>
+</div>
+
+<form class="my-3"><input type="month" name="month" value="{{month}}" class="form-control" style="max-width:220px" onchange="this.form.submit()"></form>
+
+<div class="row g-4">
+  <div class="col-lg-4">
+    <div class="panel mb-3">
+      <h5 class="mb-3">Add daily expense</h5>
+      <form method="post">
+        <input type="hidden" name="form_type" value="expense">
+        <input name="expense_date" type="date" value="{{today}}" class="form-control mb-2" required>
+        <label class="form-label small text-muted mb-1">Category</label>
+        <select name="category" class="form-select mb-2" required>
+          {% for c in categories %}<option>{{c.name}}</option>{% endfor %}
+        </select>
+        <input name="description" class="form-control mb-2" placeholder="Description">
+        <input name="amount" type="number" step="0.01" class="form-control mb-2" placeholder="Amount" required>
+        <select name="payment_method" class="form-select mb-3"><option>Card</option><option>Cash</option><option>EFT</option><option>Debit Order</option><option>Bank Import</option></select>
+        <button class="btn btn-primary w-100">Add expense</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h5 class="mb-2">Add category</h5>
+      <p class="text-muted small mb-3">New categories appear in the dropdown immediately and are used by dashboard charts.</p>
+      <form method="post">
+        <input type="hidden" name="form_type" value="category">
+        <input type="hidden" name="month" value="{{month}}">
+        <input name="new_category" class="form-control mb-2" placeholder="Example: Clothing" required>
+        <input name="keywords" class="form-control mb-3" placeholder="Auto keywords: pep, mr price, clothing">
+        <button class="btn btn-outline-primary w-100">Add category</button>
+      </form>
+      <hr>
+      <a href="{{ url_for('categories') }}" class="btn btn-outline-secondary w-100">Manage all categories</a>
+    </div>
+  </div>
+
+  <div class="col-lg-8">
+    <div class="panel table-responsive">
+      <table class="table mobile-card-table align-middle">
+        <tr><th>Date</th><th>Category</th><th>Description</th><th>Amount</th><th>Method</th></tr>
+        {% for e in expenses %}
+        <tr>
+          <td data-label="Date">{{e.expense_date}}</td>
+          <td data-label="Category" style="min-width:210px">
+            <form method="post" action="{{ url_for('update_expense_category', expense_id=e.id) }}" class="d-flex gap-2 align-items-center">
+              <input type="hidden" name="month" value="{{month}}">
+              <select name="category" class="form-select form-select-sm" onchange="this.form.submit()">
+                {% for c in categories %}<option {% if c.name == e.category %}selected{% endif %}>{{c.name}}</option>{% endfor %}
+              </select>
+            </form>
+          </td>
+          <td data-label="Description">{{e.description}}</td>
+          <td data-label="Amount">R{{'%.2f'|format(e.amount)}}</td>
+          <td data-label="Method">{{e.payment_method}}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-muted text-center py-4">No expenses captured for this month yet.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

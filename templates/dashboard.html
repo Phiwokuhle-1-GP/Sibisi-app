@@ -1,0 +1,137 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="hero mb-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
+    <div>
+      <h1 class="page-title">Family Command Centre</h1>
+      <p class="mb-0">Live dashboard for documents, tasks, spending, budgets and family goals.</p>
+    </div>
+    <div class="text-end"><b>View:</b> {{ filter_label }}</div>
+  </div>
+</div>
+
+<div class="panel mb-4">
+  <form class="row g-3 align-items-end" method="get">
+    <div class="col-md-3">
+      <label class="form-label">Dashboard View</label>
+      <select name="view" id="dashboardView" class="form-select">
+        <option value="day" {% if view=='day' %}selected{% endif %}>Day view</option>
+        <option value="month" {% if view=='month' %}selected{% endif %}>Month view</option>
+        <option value="year" {% if view=='year' %}selected{% endif %}>Year view</option>
+        <option value="custom" {% if view=='custom' %}selected{% endif %}>Custom date range</option>
+      </select>
+    </div>
+    <div class="col-md-3 filter-day" {% if view!='day' %}style="display:none"{% endif %}><label class="form-label">Day</label><input type="date" name="day" value="{{ selected_day }}" class="form-control"></div>
+    <div class="col-md-3 filter-month" {% if view!='month' %}style="display:none"{% endif %}><label class="form-label">Month</label><input type="month" name="month" value="{{ selected_month }}" class="form-control"></div>
+    <div class="col-md-3 filter-year" {% if view!='year' %}style="display:none"{% endif %}><label class="form-label">Year</label><input type="number" name="year" value="{{ selected_year }}" min="2020" max="2100" class="form-control"></div>
+    <div class="col-md-3 filter-custom" {% if view!='custom' %}style="display:none"{% endif %}><label class="form-label">Start date</label><input type="date" name="start_date" value="{{ start_date }}" class="form-control"></div>
+    <div class="col-md-3 filter-custom" {% if view!='custom' %}style="display:none"{% endif %}><label class="form-label">End date</label><input type="date" name="end_date" value="{{ end_date }}" class="form-control"></div>
+    <div class="col-md-3 d-grid"><button class="btn btn-primary">Apply filters</button></div>
+  </form>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-2 col-6"><div class="kpi-card"><div class="kpi-label">Income</div><div class="kpi-value">R{{ '%.0f'|format(income) }}</div></div></div>
+  <div class="col-md-2 col-6"><div class="kpi-card"><div class="kpi-label">Expenses</div><div class="kpi-value">R{{ '%.0f'|format(total_expenses) }}</div></div></div>
+  <div class="col-md-2 col-6"><div class="kpi-card"><div class="kpi-label">Budget</div><div class="kpi-value">R{{ '%.0f'|format(planned) }}</div></div></div>
+  <div class="col-md-2 col-6"><div class="kpi-card"><div class="kpi-label">Variance</div><div class="kpi-value">R{{ '%.0f'|format(budget_variance) }}</div></div></div>
+  <div class="col-md-2 col-6"><div class="kpi-card"><div class="kpi-label">Open Tasks</div><div class="kpi-value">{{open_tasks}}</div></div></div>
+  <div class="col-md-2 col-6"><a class="text-decoration-none" href="{{ url_for('dashboard_uncategorised') }}"><div class="kpi-card"><div class="kpi-label">Uncategorised</div><div class="kpi-value">{{uncategorised_count}}</div><small>R{{ '%.0f'|format(uncategorised_total) }}</small></div></a></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="panel chart-panel">
+      <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+        <div><h5>Expense by Category</h5><p class="small-muted mb-2">Spending totals from categorised expense transactions. Click a bar to drill down.</p></div>
+        <div class="d-flex gap-2 flex-wrap">
+          <button class="btn btn-outline-secondary btn-sm" id="darkModeBtn" type="button">Dark mode</button>
+          <button class="btn btn-outline-primary btn-sm" onclick="exportChartPNG('expenseChart','expense-by-category.png')" type="button">PNG</button>
+          <button class="btn btn-outline-primary btn-sm" onclick="exportChartPDF('expenseChart','expense-by-category.pdf')" type="button">PDF</button>
+        </div>
+      </div>
+      <canvas id="expenseChart"></canvas>
+    </div>
+  </div>
+  <div class="col-lg-6"><div class="panel chart-panel"><h5>Category trend by month</h5><p class="small-muted mb-2">Monthly trend for your top spending categories.</p><canvas id="categoryTrendChart"></canvas></div></div>
+
+  <div class="col-lg-6">
+    <div class="panel"><h5>Top 10 merchants / descriptions</h5><p class="small-muted">Click a merchant to view its transactions.</p>
+      <div class="table-responsive"><table class="table mobile-card-table">
+        <tr><th>Description</th><th>Count</th><th>Total</th></tr>
+        {% for m in top_merchants %}<tr class="merchant-row" data-merchant="{{m.merchant}}"><td data-label="Description">{{m.merchant}}</td><td data-label="Count">{{m.count}}</td><td data-label="Total">R{{'%.2f'|format(m.total)}}</td></tr>{% else %}<tr><td colspan="3">No spending found for this filter.</td></tr>{% endfor %}
+      </table></div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="panel"><h5>Budget vs Actual</h5>
+      <div class="table-responsive"><table class="table mobile-card-table">
+        <tr><th>Category</th><th>Budget</th><th>Actual</th><th>Variance</th><th>% Used</th></tr>
+        {% for b in budget_vs_actual %}
+        <tr class="{% if b.planned and b.actual > b.planned %}table-danger{% endif %}"><td data-label="Category">{{b.category}}</td><td data-label="Budget">R{{'%.2f'|format(b.planned)}}</td><td data-label="Actual">R{{'%.2f'|format(b.actual)}}</td><td data-label="Variance">R{{'%.2f'|format(b.variance)}}</td><td data-label="% Used">{% if b.percent_used is not none %}{{b.percent_used}}%{% else %}-{% endif %}</td></tr>
+        {% else %}<tr><td colspan="5">No budget or actual spending found.</td></tr>{% endfor %}
+      </table></div>
+    </div>
+  </div>
+
+  <div class="col-lg-6"><div class="panel chart-panel"><h5>{% if view=='year' or view=='custom' %}Monthly{% else %}Daily{% endif %} cashflow trend</h5><canvas id="cashflowChart"></canvas></div></div>
+  <div class="col-lg-6"><div class="panel"><h5>Upcoming tasks</h5><div class="table-responsive"><table class="table mobile-card-table"><tr><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr>{% for t in recent_tasks %}<tr><td data-label="Task">{{t.title}}</td><td data-label="Owner">{{t.owner}}</td><td data-label="Due">{{t.due_date}}</td><td data-label="Status"><span class="badge badge-soft">{{t.status}}</span></td></tr>{% endfor %}</table></div></div></div>
+  <div class="col-lg-6"><div class="panel"><h5>Goal progress</h5>{% for g in goals %}{% set pct = (g.current_amount / g.target_amount * 100) if g.target_amount else 0 %}<div class="mb-3"><div class="d-flex justify-content-between"><b>{{g.title}}</b><span>R{{'%.0f'|format(g.current_amount)}} / R{{'%.0f'|format(g.target_amount)}}</span></div><div class="progress"><div class="progress-bar" style="width: {{ [pct,100]|min }}%"></div></div></div>{% else %}<p class="small-muted">No goals yet.</p>{% endfor %}</div></div>
+</div>
+
+<div class="modal fade" id="txModal" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><div><h5 class="modal-title" id="txModalTitle">Transactions</h5><small class="text-muted" id="txModalSubtitle"></small></div><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><div class="fw-bold mb-2" id="txModalTotal"></div><div class="table-responsive"><table class="table mobile-card-table"><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th><th>Method</th></tr></thead><tbody id="txModalBody"></tbody></table></div></div></div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+const viewSelect = document.getElementById('dashboardView');
+function updateFilterFields(){ const v=viewSelect.value; ['day','month','year','custom'].forEach(k=>document.querySelectorAll('.filter-'+k).forEach(e=>e.style.display=v===k?'':'none')); }
+viewSelect.addEventListener('change', updateFilterFields);
+
+const money = v => 'R' + Number(v||0).toLocaleString(undefined,{maximumFractionDigits:0});
+const chartText = () => document.body.classList.contains('dark-mode') ? '#e5e7eb' : '#4b5563';
+const chartGrid = () => document.body.classList.contains('dark-mode') ? 'rgba(229,231,235,.18)' : 'rgba(17,24,39,.12)';
+const params = new URLSearchParams({view:'{{ view }}',day:'{{ selected_day }}',month:'{{ selected_month }}',year:'{{ selected_year }}',start_date:'{{ start_date }}',end_date:'{{ end_date }}'});
+const charts = [];
+const expenseLabels = {{ expense_by_cat|map(attribute='category')|list|tojson }};
+const expenseTotals = {{ expense_by_cat|map(attribute='total')|list|tojson }};
+const plannedMap = Object.fromEntries({{ budget_vs_actual|map(attribute='category')|list|tojson }}.map((c,i)=>[c, {{ budget_vs_actual|map(attribute='planned')|list|tojson }}[i] || 0]));
+const totalSpend = expenseTotals.reduce((a,b)=>a+Number(b||0),0);
+const palette = ['#22c55e','#3b82f6','#f97316','#8b5cf6','#ec4899','#14b8a6','#64748b','#f59e0b','#06b6d4','#6366f1','#84cc16','#a855f7'];
+const expenseColours = expenseLabels.map((cat,i)=> plannedMap[cat] > 0 && expenseTotals[i] > plannedMap[cat] ? '#dc2626' : palette[i % palette.length]);
+function applyChartTheme(chart){
+  if(chart.options.scales){ Object.values(chart.options.scales).forEach(s=>{ if(s.ticks) s.ticks.color=chartText(); if(s.grid) s.grid.color=chartGrid(); }); }
+  if(chart.options.plugins?.legend?.labels) chart.options.plugins.legend.labels.color=chartText();
+  chart.update();
+}
+
+const expenseChart = new Chart(document.getElementById('expenseChart'),{
+  type:'bar',
+  data:{labels:expenseLabels,datasets:[{label:'Actual spend',data:expenseTotals,borderRadius:8,backgroundColor:expenseColours}]},
+  options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},datalabels:{anchor:'end',align:'right',color:chartText(),formatter:(v)=>`${money(v)} (${totalSpend?Math.round((v/totalSpend)*100):0}%)`},tooltip:{callbacks:{label:(ctx)=>`${money(ctx.raw)} (${totalSpend?((ctx.raw/totalSpend)*100).toFixed(1):0}%)`}}},scales:{x:{beginAtZero:true,ticks:{color:chartText(),callback:(v)=>money(v)},grid:{color:chartGrid()}},y:{ticks:{color:chartText(),autoSkip:false},grid:{color:chartGrid()}}},onClick:(e,els)=>{ if(els.length) openTxModal(`/dashboard/api/category/${encodeURIComponent(expenseLabels[els[0].index])}?${params.toString()}`); }}
+}); charts.push(expenseChart);
+
+const trendRows = {{ category_trend|map(attribute='month')|list|tojson }}.map((m,i)=>({month:m,category:{{ category_trend|map(attribute='category')|list|tojson }}[i],total:{{ category_trend|map(attribute='total')|list|tojson }}[i]}));
+const trendMonths = [...new Set(trendRows.map(r=>r.month))];
+const trendCats = {{ top_categories|tojson }};
+const trendDatasets = trendCats.map((cat,i)=>({label:cat,data:trendMonths.map(m=>{const r=trendRows.find(x=>x.month===m&&x.category===cat);return r?r.total:0;}),tension:.25,borderColor:palette[i%palette.length],backgroundColor:palette[i%palette.length]}));
+const trendChart = new Chart(document.getElementById('categoryTrendChart'),{type:'line',data:{labels:trendMonths,datasets:trendDatasets},options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true,ticks:{color:chartText(),callback:(v)=>money(v)},grid:{color:chartGrid()}},x:{ticks:{color:chartText()},grid:{color:chartGrid()}}},plugins:{datalabels:{display:false},legend:{labels:{color:chartText()}},tooltip:{callbacks:{label:(ctx)=>`${ctx.dataset.label}: ${money(ctx.raw)}`}}}}}); charts.push(trendChart);
+const cashflowChart = new Chart(document.getElementById('cashflowChart'),{type:'line',data:{labels:{{ cashflow|map(attribute='period')|list|tojson }},datasets:[{label:'Expenses',data:{{ cashflow|map(attribute='total')|list|tojson }},tension:.25}]},options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true,ticks:{color:chartText(),callback:(v)=>money(v)},grid:{color:chartGrid()}},x:{ticks:{color:chartText()},grid:{color:chartGrid()}}},plugins:{datalabels:{display:false},legend:{labels:{color:chartText()}},tooltip:{callbacks:{label:(ctx)=>money(ctx.raw)}}}}}); charts.push(cashflowChart);
+
+async function openTxModal(url){
+  const data = await fetch(url).then(r=>r.json());
+  document.getElementById('txModalTitle').textContent=data.title;
+  document.getElementById('txModalSubtitle').textContent=data.label;
+  document.getElementById('txModalTotal').textContent='Total: '+money(data.total);
+  document.getElementById('txModalBody').innerHTML=data.transactions.map(t=>`<tr><td data-label="Date">${t.expense_date}</td><td data-label="Description">${t.description||''}</td><td data-label="Category">${t.category||''}</td><td data-label="Amount">${money(t.amount)}</td><td data-label="Method">${t.payment_method||''}</td></tr>`).join('') || '<tr><td colspan="5">No transactions found.</td></tr>';
+  new bootstrap.Modal(document.getElementById('txModal')).show();
+}
+document.querySelectorAll('.merchant-row').forEach(row=>row.addEventListener('click',()=>openTxModal(`/dashboard/api/merchant?merchant=${encodeURIComponent(row.dataset.merchant)}&${params.toString()}`)));
+function exportChartPNG(id, filename){ const a=document.createElement('a'); a.href=document.getElementById(id).toDataURL('image/png',1); a.download=filename; a.click(); }
+function exportChartPDF(id, filename){ const {jsPDF}=window.jspdf; const pdf=new jsPDF('landscape'); const img=document.getElementById(id).toDataURL('image/png',1); pdf.addImage(img,'PNG',10,10,275,150); pdf.save(filename); }
+const darkBtn=document.getElementById('darkModeBtn');
+function setDark(on){ document.body.classList.toggle('dark-mode',on); localStorage.setItem('familyPortalDark',on?'1':'0'); charts.forEach(c=>applyChartTheme(c)); }
+darkBtn.addEventListener('click',()=>setDark(!document.body.classList.contains('dark-mode')));
+setDark(localStorage.getItem('familyPortalDark')==='1');
+</script>
+{% endblock %}
